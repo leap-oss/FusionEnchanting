@@ -47,17 +47,21 @@ public final class FusionAnvilListener implements Listener {
             var state = items.read(source);
             if (state.isEmpty() || rightMarked && (!FusionService.book(right) || !service.allowed(player)
                     || !service.tuning(state.get().definition().id()).enabled())) { event.setResult(null); return; }
-            definition = state.get().definition(); identity = state.get().instance();
+            definition = state.get().definition();
+            // Books bought from one trade share an ID, so each application gets its own.
+            identity = rightMarked ? UUID.randomUUID() : state.get().instance();
             operation = rightMarked ? FusionCreateEvent.Operation.APPLY_BOOK : FusionCreateEvent.Operation.MAINTAIN;
         } else {
             // Normal book + equipment and equipment + equipment are always vanilla.
-            if (!service.allowed(player)) return;
+            if (!service.allowed(player) || !progression.autoFusion(player)) return;
             List<FusionDefinition> matches = service.bookCandidates(left, right, nativeResult);
             if (matches.size() != 1) return;
             definition = matches.getFirst(); identity = UUID.randomUUID(); operation = FusionCreateEvent.Operation.CREATE_BOOK;
             if (cost < 1) return;
             cost = FusionRules.creationCost(cost, service.tuning(definition.id()).extraLevels());
             rightCost = 1;
+            // The surcharge must not take away a merge that vanilla allows.
+            if (player.getGameMode() != GameMode.CREATIVE && cost >= event.getView().getMaximumRepairCost()) return;
         }
         if (cost < 1) return;
         ItemStack preview = items.fuse(nativeResult, definition, identity);
@@ -86,8 +90,12 @@ public final class FusionAnvilListener implements Listener {
             plugin.getServer().getPluginManager().callEvent(attempt);
             if (attempt.isCancelled() || !valid(plan, inventory, view, player)) { event.setCancelled(true); return; }
             int tier = items.read(plan.preview).map(FusionItems.State::level).orElse(1);
-            if (plan.operation == FusionCreateEvent.Operation.CREATE_BOOK) progression.recordBookCreated(player, tier);
-            else if (plan.operation == FusionCreateEvent.Operation.APPLY_BOOK) progression.recordBookApplied(player, tier);
+            // Count only once vanilla has really consumed the input (full inventory, later cancel).
+            plugin.getServer().getScheduler().runTask(plugin, () -> {
+                if (Objects.equals(plan.left, inventory.getItem(0))) return;
+                if (plan.operation == FusionCreateEvent.Operation.CREATE_BOOK) progression.recordBookCreated(player, tier);
+                else if (plan.operation == FusionCreateEvent.Operation.APPLY_BOOK) progression.recordBookApplied(player, tier);
+            });
         }
         // All normal native pickup/shift/hotbar/drop actions remain available.
     }

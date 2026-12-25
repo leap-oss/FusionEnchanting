@@ -1,5 +1,6 @@
 package org.leap.enchantmentfusion.ability;
 
+import org.bukkit.Bukkit;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
@@ -17,12 +18,14 @@ import java.util.Optional;
 
 public final class ProjectileSnapshots implements Listener {
     public record Snapshot(ItemStack item, double force) {}
-    private final NamespacedKey snapshot, force, used;
+    private final NamespacedKey snapshot, force, used, origin, shotTick;
     private final AbilitySupport support;
     public ProjectileSnapshots(Plugin plugin, AbilitySupport support) {
         this.support = support;
         snapshot = new NamespacedKey("enchantmentfusion", "shot_snapshot");
         force = new NamespacedKey("enchantmentfusion", "shot_force");
+        origin = new NamespacedKey(plugin, "shot_origin");
+        shotTick = new NamespacedKey(plugin, "shot_tick");
         used = new NamespacedKey("enchantmentfusion", "shot_used");
     }
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -41,6 +44,23 @@ public final class ProjectileSnapshots implements Listener {
         var data = projectile.getPersistentDataContainer();
         data.set(snapshot, PersistentDataType.BYTE_ARRAY, bytes);
         data.set(force, PersistentDataType.DOUBLE, strength);
+        var location = projectile.getLocation();
+        data.set(origin, PersistentDataType.STRING, location.getWorld().getUID() + " " + location.getX() + " " + location.getY() + " " + location.getZ());
+        data.set(shotTick, PersistentDataType.INTEGER, Bukkit.getCurrentTick());
+    }
+    public Integer firedAt(Projectile projectile) {
+        return projectile.getPersistentDataContainer().get(shotTick, PersistentDataType.INTEGER);
+    }
+    public double distance(Projectile projectile) {
+        String raw = projectile.getPersistentDataContainer().get(origin, PersistentDataType.STRING);
+        if (raw == null) return 0;
+        String[] parts = raw.split(" ");
+        var point = projectile.getLocation();
+        if (parts.length != 4 || !point.getWorld().getUID().toString().equals(parts[0])) return 0;
+        try {
+            var start = new org.bukkit.Location(point.getWorld(), Double.parseDouble(parts[1]), Double.parseDouble(parts[2]), Double.parseDouble(parts[3]));
+            return point.distance(start);
+        } catch (NumberFormatException invalid) { return 0; }
     }
     public Optional<Snapshot> read(Projectile projectile) {
         var data = projectile.getPersistentDataContainer();

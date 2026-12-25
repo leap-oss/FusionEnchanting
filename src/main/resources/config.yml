@@ -1,7 +1,21 @@
-# FusionEnchanting 1.2.0 — source book levels determine fusion tiers I–III.
+# FusionEnchanting 1.0.0 — source book levels determine fusion tiers I–III.
 config-version: 2
 allow-pvp-abilities: false
 disabled-worlds: []
+
+# Natural discovery of fusions. Chances are 0..1.
+# treasure-recipes: allow fusions with treasure enchantments (Mending, Soul Speed, Frost Walker,
+# Wind Burst) to drop from loot, fishing and librarians. The enchanting table never adds them.
+discovery:
+  treasure-recipes: false
+  table-equipment-fusion: true
+  librarian: true
+  loot-chance: 0.05
+  rare-loot-chance: 0.12
+  fishing-chance: 0.2
+  table-book-chance: 0.2
+  librarian-novice-chance: 0.35
+  librarian-chance: 0.5
 
 # extra-levels: creation surcharge only (0..12). Applying a fusion book costs vanilla XP.
 # Native prior-work penalties and Too Expensive remain unchanged.
@@ -12,6 +26,90 @@ fusions:
     extra-levels: 3
     cooldown-seconds: 4
     chance: 1.0
+    power: 1.0
+  battle_rhythm:
+    enabled: true
+    extra-levels: 3
+    cooldown-seconds: 5
+    chance: 1.0
+    power: 1.0
+  gravekeeper:
+    enabled: true
+    extra-levels: 3
+    cooldown-seconds: 12
+    chance: 1.0
+    power: 1.0
+  deadeye:
+    enabled: true
+    extra-levels: 4
+    cooldown-seconds: 6
+    chance: 1.0
+    power: 1.0
+  cover_fire:
+    enabled: true
+    extra-levels: 3
+    cooldown-seconds: 12
+    chance: 1.0
+    power: 1.0
+  flare_bolt:
+    enabled: true
+    extra-levels: 2
+    cooldown-seconds: 8
+    chance: 1.0
+    power: 1.0
+  harvest:
+    enabled: true
+    extra-levels: 3
+    cooldown-seconds: 0
+    chance: 0.4
+    power: 1.0
+  trailblazer:
+    enabled: true
+    extra-levels: 2
+    cooldown-seconds: 12
+    chance: 1.0
+    power: 1.0
+  deep_breath:
+    enabled: true
+    extra-levels: 3
+    cooldown-seconds: 30
+    chance: 1.0
+    power: 1.0
+  harpoon:
+    enabled: true
+    extra-levels: 3
+    cooldown-seconds: 8
+    chance: 1.0
+    power: 1.0
+  implosion:
+    enabled: true
+    extra-levels: 4
+    cooldown-seconds: 10
+    chance: 1.0
+    power: 1.0
+  rapid_reel:
+    enabled: true
+    extra-levels: 2
+    cooldown-seconds: 0
+    chance: 1.0
+    power: 1.0
+  campfire_catch:
+    enabled: true
+    extra-levels: 2
+    cooldown-seconds: 0
+    chance: 0.4
+    power: 1.0
+  anglers_insight:
+    enabled: true
+    extra-levels: 2
+    cooldown-seconds: 0
+    chance: 0.2
+    power: 1.0
+  endurance:
+    enabled: true
+    extra-levels: 3
+    cooldown-seconds: 0
+    chance: 0.2
     power: 1.0
   # Blade Storm: lower source levels create lower fusion tiers; see /fusion guide.
   blade_storm:
@@ -97,18 +195,21 @@ fusions:
     cooldown-seconds: 6
     chance: 1.0
     power: 1.0
-  # Prospector: lower source levels create lower fusion tiers; see /fusion guide.
+  # Prospector: raw iron/gold/copper from ore becomes ingots.
+  # chance is the tier I value; II = x1.75, III = x2.5 (0.4 -> 40/70/100%).
+  # No cooldown: cooldown-seconds is ignored.
   prospector:
     enabled: true
     extra-levels: 2
-    cooldown-seconds: 10
-    chance: 1.0
+    cooldown-seconds: 0
+    chance: 0.4
     power: 1.0
-  # Excavator: lower source levels create lower fusion tiers; see /fusion guide.
+  # Excavator: drops go to the inventory and mining grants Haste.
+  # No cooldown: cooldown-seconds is ignored.
   excavator:
     enabled: true
     extra-levels: 3
-    cooldown-seconds: 8
+    cooldown-seconds: 0
     chance: 1.0
     power: 1.0
   # Workhorse: lower source levels create lower fusion tiers; see /fusion guide.
@@ -195,14 +296,16 @@ fusions:
     cooldown-seconds: 8
     chance: 1.0
     power: 1.0
-  # Soulbound Steps: lower source levels create lower fusion tiers; see /fusion guide.
+  # Soulbound Steps: Speed II (III at tier III) when damage leaves you at 30% health or lower.
+  # cooldown-seconds is the tier I value; II and III are 15% and 30% shorter.
   soulbound_steps:
     enabled: true
     extra-levels: 2
-    cooldown-seconds: 0
+    cooldown-seconds: 60
     chance: 1.0
     power: 1.0
-  # Stormcaller: lower source levels create lower fusion tiers; see /fusion guide.
+  # Stormcaller: a thrown trident hit chains damage to up to 3 nearby monsters, any weather.
+  # power scales the chain damage (2 at tier I).
   stormcaller:
     enabled: true
     extra-levels: 4

@@ -1,7 +1,7 @@
 package org.leap.enchantmentfusion.model;
 
 public enum Equipment {
-    SWORD, BOW, CROSSBOW, PICKAXE, TOOL, ARMOR, BOOTS, TRIDENT, MACE, FISHING_ROD, HELMET;
+    SWORD, BOW, CROSSBOW, PICKAXE, TOOL, ARMOR, BOOTS, TRIDENT, MACE, FISHING_ROD, HELMET, AXE, HOE, SHOVEL, GUARD;
 
     public String label() {
         return switch (this) {
@@ -16,6 +16,10 @@ public enum Equipment {
             case MACE -> "Mace";
             case FISHING_ROD -> "Fishing rods";
             case HELMET -> "Helmets";
+            case AXE -> "Axes";
+            case SHOVEL -> "Shovels";
+            case HOE -> "Hoes";
+            case GUARD -> "Shield or Elytra";
         };
     }
 
@@ -29,6 +33,8 @@ public enum Equipment {
                     || material.endsWith("_LEGGINGS") || material.endsWith("_BOOTS");
             case BOOTS -> material.endsWith("_BOOTS");
             case HELMET -> material.endsWith("_HELMET");
+            case AXE, HOE, SHOVEL -> material.endsWith("_" + name());
+            case GUARD -> material.equals("SHIELD") || material.equals("ELYTRA");
             default -> name().equals(material);
         };
     }

@@ -106,6 +106,8 @@ public final class AnvilDiscovery implements Listener {
             return new Hint("Fusion follows the vanilla anvil Too Expensive limit.",pairs.getFirst().id());
         if(service.bookCandidates(left,right,result).size()>1)
             return new Hint("Multiple fusion recipes match: the result stays vanilla. Use books with one clear pair.","");
+        if(pairs.size()==1&&service.bookCandidates(left,right,result).size()==1)
+            return new Hint("Result stays vanilla: fusion is off (/fusion toggle) or its fee is too expensive.",pairs.getFirst().id());
         if(pairs.size()==1)return new Hint("Full-tier recipe: "+RecipeText.equation(pairs.getFirst()),pairs.getFirst().id());
         return new Hint("No single fusion recipe qualifies; check the source books.","");
     }

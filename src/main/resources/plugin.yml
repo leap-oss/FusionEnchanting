@@ -2,7 +2,7 @@ name: FusionEnchanting
 version: 1.0.0
 main: org.leap.enchantmentfusion.EnchantmentFusion
 api-version: '1.21'
-description: 36 handcrafted enchantment fusions for survival
+description: 50 handcrafted enchantment fusions for survival
 authors: [LEAP]
 commands:
   fusion:

@@ -50,6 +50,19 @@ public final class FusionProgression {
         return next;
     }
 
+    private final NamespacedKey autoFusionKey = new NamespacedKey("enchantmentfusion", "auto_fusion");
+
+    public boolean autoFusion(Player player) {
+        Byte val = player.getPersistentDataContainer().get(autoFusionKey, PersistentDataType.BYTE);
+        return val == null || val != 0;
+    }
+
+    public boolean toggleAutoFusion(Player player) {
+        boolean next = !autoFusion(player);
+        player.getPersistentDataContainer().set(autoFusionKey, PersistentDataType.BYTE, (byte) (next ? 1 : 0));
+        return next;
+    }
+
     public void recordBookCreated(Player player, int tier) {
         increment(player, createdKey);
         updateHighestTier(player, tier);

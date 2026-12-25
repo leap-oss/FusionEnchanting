@@ -17,10 +17,12 @@ import org.bukkit.event.entity.VillagerAcquireTradeEvent;
 import org.bukkit.event.player.PlayerFishEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.world.LootGenerateEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.MerchantRecipe;
 import org.bukkit.plugin.Plugin;
+import org.leap.enchantmentfusion.event.FusionCreateEvent;
 import org.leap.enchantmentfusion.model.FusionDefinition;
 import org.leap.enchantmentfusion.model.FusionLevels;
 import org.leap.enchantmentfusion.service.FusionItems;
@@ -36,6 +38,8 @@ public final class LootDiscoveryListener implements Listener {
             "chests/ancient_city", "chests/end_city_treasure", "chests/bastion_treasure",
             "chests/stronghold_library", "chests/woodland_mansion"
     );
+
+    private static final Set<String> TREASURE = Set.of("mending", "soul_speed", "frost_walker", "wind_burst", "swift_sneak");
 
     private final Plugin plugin;
     private final FusionService service;
@@ -58,7 +62,9 @@ public final class LootDiscoveryListener implements Listener {
         if (service.settings().disabledWorlds().contains(event.getWorld().getName())) return;
         String key = event.getLootTable().getKey().getKey();
         if (!key.startsWith("chests/")) return;
-        double chance = HIGH_TIER_TABLES.contains(key) || key.contains("trial_chambers") ? 0.12 : 0.05;
+        var discovery = service.settings().discovery();
+        double chance = HIGH_TIER_TABLES.contains(key) || key.contains("trial_chambers")
+                ? discovery.rareLootChance() : discovery.lootChance();
         if (ThreadLocalRandom.current().nextDouble() >= chance) return;
         randomNaturalBook(ThreadLocalRandom.current()).ifPresent(book -> event.getLoot().add(book));
     }
@@ -70,8 +76,10 @@ public final class LootDiscoveryListener implements Listener {
         if (!(event.getCaught() instanceof Item caught)) return;
         ItemStack stack = caught.getItemStack();
         if (stack.getType() != Material.ENCHANTED_BOOK || items.marked(stack)) return;
-        if (ThreadLocalRandom.current().nextDouble() >= 0.20) return;
-        randomNaturalBook(ThreadLocalRandom.current()).ifPresent(caught::setItemStack);
+        if (ThreadLocalRandom.current().nextDouble() >= service.settings().discovery().fishingChance()) return;
+        // A bonus drop: the book that was actually caught is never replaced.
+        randomNaturalBook(ThreadLocalRandom.current()).ifPresent(book ->
+                event.getPlayer().getWorld().dropItem(event.getPlayer().getLocation(), book));
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -84,12 +92,14 @@ public final class LootDiscoveryListener implements Listener {
         Map<Enchantment, Integer> toAdd = event.getEnchantsToAdd();
         boolean isBook = target.getType() == Material.BOOK;
 
+        if (!progression.autoFusion(player)) return;
+
         if (isBook && event.getExpLevelCost() >= 20 && toAdd.size() == 1
-                && ThreadLocalRandom.current().nextDouble() < 0.20) {
+                && ThreadLocalRandom.current().nextDouble() < service.settings().discovery().tableBookChance()) {
             Enchantment single = toAdd.keySet().iterator().next();
             String singleKey = single.getKey().getKey();
             List<FusionDefinition> matching = service.definitions().stream()
-                    .filter(d -> service.tuning(d.id()).enabled() && d.ingredients().containsKey(singleKey))
+                    .filter(d -> service.tuning(d.id()).enabled() && d.ingredients().containsKey(singleKey) && !treasure(d))
                     .toList();
             if (!matching.isEmpty()) {
                 FusionDefinition chosen = matching.get(ThreadLocalRandom.current().nextInt(matching.size()));
@@ -111,15 +121,21 @@ public final class LootDiscoveryListener implements Listener {
 
         Optional<FusionDefinition> match = findMatchingFusion(target.getType(), rolled);
         if (match.isEmpty() || plugin == null) return;
+        if (!isBook && !service.settings().discovery().tableEquipmentFusion()) return;
 
         FusionDefinition definition = match.get();
         Inventory inv = event.getInventory();
+        int cost = event.getExpLevelCost();
         Bukkit.getScheduler().runTask(plugin, () -> {
             ItemStack slotItem = inv.getItem(0);
             if (slotItem == null || items.marked(slotItem)) return;
             ItemStack fused = items.fuse(slotItem, definition, UUID.randomUUID());
             var state = items.read(fused);
             if (state.isEmpty()) return;
+            FusionCreateEvent attempt = new FusionCreateEvent(player, definition.id(), slotItem,
+                    new ItemStack(Material.AIR), fused, cost, FusionCreateEvent.Operation.TABLE);
+            Bukkit.getPluginManager().callEvent(attempt);
+            if (attempt.isCancelled()) return;
             inv.setItem(0, fused);
             int tier = state.get().level();
             if (slotItem.getType() == Material.ENCHANTED_BOOK) progression.recordBookCreated(player, tier);
@@ -137,6 +153,8 @@ public final class LootDiscoveryListener implements Listener {
         if (!(event.getEntity() instanceof Villager villager)) return;
         if (villager.getProfession() != Villager.Profession.LIBRARIAN) return;
         if (service.settings().disabledWorlds().contains(villager.getWorld().getName())) return;
+        var discovery = service.settings().discovery();
+        if (!discovery.librarian()) return;
         MerchantRecipe original = event.getRecipe();
         ItemStack result = original.getResult();
         boolean hasFusion = villager.getRecipes().stream().anyMatch(r -> items.marked(r.getResult()));
@@ -149,18 +167,22 @@ public final class LootDiscoveryListener implements Listener {
         }
 
         double chance = (villager.getVillagerLevel() >= 4 && !hasFusion) ? 1.0
-                : (villager.getVillagerLevel() >= 3 ? 0.50 : 0.35);
+                : (villager.getVillagerLevel() >= 3 ? discovery.librarianChance() : discovery.librarianNoviceChance());
         if (ThreadLocalRandom.current().nextDouble() >= chance) return;
 
         Map<String, Integer> bookEnchants = FusionItems.enchantments(result);
+        // A Mending (or other treasure) offer must not be swapped for something without it.
+        if (!discovery.treasureRecipes() && bookEnchants.keySet().stream().anyMatch(TREASURE::contains)) return;
         Optional<ItemStack> fusionBookOpt = selectLibrarianBook(bookEnchants, ThreadLocalRandom.current());
         if (fusionBookOpt.isEmpty()) return;
 
         event.setRecipe(createLibrarianRecipe(original, fusionBookOpt.get()));
     }
 
-    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onLibrarianInteract(PlayerInteractEntityEvent event) {
+        if (event.getHand() != EquipmentSlot.HAND || !service.allowed(event.getPlayer())
+                || !service.settings().discovery().librarian()) return;
         if (!(event.getRightClicked() instanceof Villager villager)) return;
         if (villager.getProfession() != Villager.Profession.LIBRARIAN) return;
         if (service.settings().disabledWorlds().contains(villager.getWorld().getName())) return;
@@ -173,32 +195,23 @@ public final class LootDiscoveryListener implements Listener {
         List<MerchantRecipe> recipes = new ArrayList<>(villager.getRecipes());
         if (recipes.stream().anyMatch(r -> items.marked(r.getResult()))) return;
 
-        int bookIndex = -1;
-        for (int i = recipes.size() - 1; i >= 0; i--) {
-            if (recipes.get(i).getResult().getType() == Material.ENCHANTED_BOOK) {
-                bookIndex = i;
-                break;
-            }
-        }
-        if (bookIndex >= 0) {
-            MerchantRecipe oldBookRecipe = recipes.get(bookIndex);
-            Map<String, Integer> enchants = FusionItems.enchantments(oldBookRecipe.getResult());
-            Optional<ItemStack> fusionBook = selectLibrarianBook(enchants, ThreadLocalRandom.current());
-            if (fusionBook.isPresent()) {
-                recipes.set(bookIndex, createLibrarianRecipe(oldBookRecipe, fusionBook.get()));
-                villager.setRecipes(recipes);
-            }
-        } else {
-            Optional<ItemStack> fusionBook = randomNaturalBook(ThreadLocalRandom.current());
-            if (fusionBook.isPresent()) {
-                MerchantRecipe fallback = new MerchantRecipe(fusionBook.get(), 0, 5, true, 15, 0.2f);
-                int tier = items.read(fusionBook.get()).map(FusionItems.State::level).orElse(1);
-                int emeraldCost = tier == 1 ? 20 : 30;
-                fallback.setIngredients(List.of(new ItemStack(Material.EMERALD, emeraldCost), new ItemStack(Material.BOOK, 1)));
-                recipes.add(fallback);
-                villager.setRecipes(recipes);
-            }
-        }
+        // Always appended: trades the player already has are never overwritten.
+        Optional<ItemStack> fusionBook = randomNaturalBook(ThreadLocalRandom.current());
+        if (fusionBook.isEmpty()) return;
+        MerchantRecipe extra = new MerchantRecipe(fusionBook.get(), 0, 5, true, 15, 0.2f);
+        int tier = items.read(fusionBook.get()).map(FusionItems.State::level).orElse(1);
+        extra.setIngredients(List.of(new ItemStack(Material.EMERALD, tier == 1 ? 20 : 30), new ItemStack(Material.BOOK, 1)));
+        recipes.add(extra);
+        villager.setRecipes(recipes);
+    }
+
+    private static boolean treasure(FusionDefinition definition) {
+        return definition.ingredients().keySet().stream().anyMatch(TREASURE::contains);
+    }
+
+    private boolean discoverable(FusionDefinition definition) {
+        return service.tuning(definition.id()).enabled()
+                && (service.settings().discovery().treasureRecipes() || !treasure(definition));
     }
 
     private MerchantRecipe createLibrarianRecipe(MerchantRecipe original, ItemStack fusionBook) {
@@ -230,7 +243,7 @@ public final class LootDiscoveryListener implements Listener {
 
     public Optional<ItemStack> selectLibrarianBook(Map<String, Integer> existingEnchants, Random random) {
         List<FusionDefinition> matching = service.definitions().stream()
-                .filter(d -> service.tuning(d.id()).enabled())
+                .filter(this::discoverable)
                 .filter(d -> existingEnchants.keySet().stream().anyMatch(d.ingredients()::containsKey))
                 .toList();
         if (matching.isEmpty()) return randomNaturalBook(random);
@@ -242,7 +255,7 @@ public final class LootDiscoveryListener implements Listener {
 
     public Optional<ItemStack> randomNaturalBook(Random random) {
         List<FusionDefinition> enabled = service.definitions().stream()
-                .filter(d -> service.tuning(d.id()).enabled())
+                .filter(this::discoverable)
                 .toList();
         if (enabled.isEmpty()) return Optional.empty();
         FusionDefinition chosen = enabled.get(random.nextInt(enabled.size()));

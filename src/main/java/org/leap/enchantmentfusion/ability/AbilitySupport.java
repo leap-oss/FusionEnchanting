@@ -26,6 +26,7 @@ public final class AbilitySupport {
     public final Cooldowns cooldowns;
     public final FusionProgression progression;
     private final Map<UUID, Long> lastCooldownHint = new HashMap<>();
+    private UUID chaining;
     public AbilitySupport(FusionService service, FusionItems items, Cooldowns cooldowns) {
         this(service, items, cooldowns, new FusionProgression());
     }
@@ -37,7 +38,17 @@ public final class AbilitySupport {
                 && (player.getGameMode() == GameMode.SURVIVAL || player.getGameMode() == GameMode.ADVENTURE);
     }
     public Optional<FusionItems.State> active(Player player, ItemStack item) {
-        return eligible(player) ? service.active(player, item) : Optional.empty();
+        return eligible(player) && !player.getUniqueId().equals(chaining) ? service.active(player, item) : Optional.empty();
+    }
+    /**
+     * Damage credited to the player, so protection plugins see a normal damage event. None of the player's
+     * fusions react to it (or to a kill it causes): damage events run synchronously inside this call.
+     */
+    public void chainDamage(Player player, LivingEntity target, double amount) {
+        UUID previous = chaining;
+        chaining = player.getUniqueId();
+        try { target.damage(amount, player); }
+        finally { chaining = previous; }
     }
     public boolean canAffect(Player attacker, LivingEntity target) {
         return target.isValid() && !target.isDead() && !(target instanceof ArmorStand)
@@ -68,6 +79,12 @@ public final class AbilitySupport {
         cooldowns.start(player.getUniqueId(),state.definition().id(),cd);
         progression.recordAbilityTriggered(player);
         notifyProc(player,state,cd);
+    }
+    /** For always-on effects: no notification and no progression count. */
+    public boolean passive(Player player,FusionItems.State state){
+        if(!roll(player,state))return false;
+        cooldowns.start(player.getUniqueId(),state.definition().id(),profile(state).cooldown());
+        return true;
     }
     private void notifyProc(Player player,FusionItems.State state,double cd){
         if(!progression.notifyEnabled(player)||player.getOpenInventory().getTopInventory() instanceof AnvilInventory)return;
@@ -115,6 +132,16 @@ public final class AbilitySupport {
         boolean fixed=type.equals(PotionEffectType.NIGHT_VISION)||type.equals(PotionEffectType.DOLPHINS_GRACE);
         potion(target,type,seconds,fixed?amplifier:profile.amplifier(amplifier),profile.power());
     }
+    public boolean absorb(Player player, FusionItems.State state, int seconds) {
+        if (player.hasPotionEffect(PotionEffectType.ABSORPTION) || player.getAbsorptionAmount() > 0
+                || !roll(player, state)) return false;
+        double hearts = profile(state).extraHearts();
+        int amplifier = (int) Math.ceil(hearts / 2) - 1;
+        if (!player.addPotionEffect(new PotionEffect(PotionEffectType.ABSORPTION, seconds * 20, amplifier))) return false;
+        player.setAbsorptionAmount(Math.min(hearts * 2, player.getAbsorptionAmount()));
+        start(player, state);
+        return true;
+    }
     public void particles(LivingEntity target, Particle type) {
         target.getWorld().spawnParticle(type, target.getLocation().add(0, 1, 0), 8, .35, .4, .35, .02);
     }
@@ -124,7 +151,7 @@ public final class AbilitySupport {
             ItemStack item = player.getInventory().getItem(slot);
             var state = items.read(item);
             if (state.isEmpty() || !state.get().instance().equals(instance) || !(item.getItemMeta() instanceof Damageable meta)) continue;
-            if (meta.getDamage() == 0) return false;
+            if (meta.getDamage() == 0) continue;
             meta.setDamage(Math.max(0, meta.getDamage() - amount));
             item.setItemMeta(meta); player.getInventory().setItem(slot, item); return true;
         }

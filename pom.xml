@@ -4,7 +4,7 @@
   <artifactId>fusionenchanting</artifactId>
   <version>1.0.0</version>
   <name>FusionEnchanting</name>
-  <description>36 survival enchantment fusions for Paper 1.21</description>
+  <description>50 survival enchantment fusions for Paper 1.21</description>
   <properties>
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>

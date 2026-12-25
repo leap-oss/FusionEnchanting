@@ -8,11 +8,50 @@ import java.io.File;
 import java.nio.file.*;
 import java.util.*;
 
-public record FusionSettings(boolean pvp, Set<String> disabledWorlds, Map<String, FusionTuning> tunings) {
+public record FusionSettings(boolean pvp, Set<String> disabledWorlds, Map<String, FusionTuning> tunings, Discovery discovery) {
     public FusionSettings { disabledWorlds = Set.copyOf(disabledWorlds); tunings = Map.copyOf(tunings); }
+
+    public record Discovery(boolean treasureRecipes, boolean tableEquipmentFusion, boolean librarian,
+                            double lootChance, double rareLootChance, double fishingChance, double tableBookChance,
+                            double librarianNoviceChance, double librarianChance) {
+        private static final Set<String> BOOLEANS = Set.of("treasure-recipes", "table-equipment-fusion", "librarian");
+        private static final Set<String> CHANCES = Set.of("loot-chance", "rare-loot-chance", "fishing-chance",
+                "table-book-chance", "librarian-novice-chance", "librarian-chance");
+
+        static Discovery read(YamlConfiguration yaml) {
+            ConfigurationSection section = yaml.getConfigurationSection("discovery");
+            if (yaml.contains("discovery") && section == null) throw new IllegalArgumentException("discovery must be a section");
+            if (section == null) section = new YamlConfiguration();
+            for (String key : section.getKeys(false)) {
+                if (BOOLEANS.contains(key)) {
+                    if (!section.isBoolean(key)) throw new IllegalArgumentException("discovery." + key + " must be boolean");
+                } else if (CHANCES.contains(key)) {
+                    if (!(section.get(key) instanceof Number n) || !(n.doubleValue() >= 0 && n.doubleValue() <= 1))
+                        throw new IllegalArgumentException("discovery." + key + " must be 0..1");
+                } else throw new IllegalArgumentException("Unknown setting: discovery." + key);
+            }
+            return new Discovery(section.getBoolean("treasure-recipes", false),
+                    section.getBoolean("table-equipment-fusion", true), section.getBoolean("librarian", true),
+                    section.getDouble("loot-chance", .05), section.getDouble("rare-loot-chance", .12),
+                    section.getDouble("fishing-chance", .2), section.getDouble("table-book-chance", .2),
+                    section.getDouble("librarian-novice-chance", .35), section.getDouble("librarian-chance", .5));
+        }
+
+        void write(YamlConfiguration yaml) {
+            yaml.set("discovery.treasure-recipes", treasureRecipes);
+            yaml.set("discovery.table-equipment-fusion", tableEquipmentFusion);
+            yaml.set("discovery.librarian", librarian);
+            yaml.set("discovery.loot-chance", lootChance);
+            yaml.set("discovery.rare-loot-chance", rareLootChance);
+            yaml.set("discovery.fishing-chance", fishingChance);
+            yaml.set("discovery.table-book-chance", tableBookChance);
+            yaml.set("discovery.librarian-novice-chance", librarianNoviceChance);
+            yaml.set("discovery.librarian-chance", librarianChance);
+        }
+    }
     public static FusionSettings load(File file, Collection<FusionDefinition> definitions) throws Exception {
         YamlConfiguration yaml = new YamlConfiguration(); yaml.load(file);
-        for (String key : yaml.getKeys(false)) if (!Set.of("config-version", "allow-pvp-abilities", "disabled-worlds", "fusions").contains(key))
+        for (String key : yaml.getKeys(false)) if (!Set.of("config-version", "allow-pvp-abilities", "disabled-worlds", "fusions", "discovery").contains(key))
             throw new IllegalArgumentException("Unknown root setting: " + key);
         if (yaml.contains("config-version") && (!yaml.isInt("config-version") || yaml.getInt("config-version") < 1 || yaml.getInt("config-version") > 2))
             throw new IllegalArgumentException("Unsupported config-version");
@@ -50,20 +89,22 @@ public record FusionSettings(boolean pvp, Set<String> disabledWorlds, Map<String
         ConfigurationSection fusions = yaml.getConfigurationSection("fusions");
         if (yaml.contains("fusions") && fusions == null) throw new IllegalArgumentException("fusions must be a section");
         if (fusions != null) for (String key : fusions.getKeys(false)) if (!result.containsKey(key)) throw new IllegalArgumentException("Unknown fusion: " + key);
-        return new FusionSettings(yaml.getBoolean("allow-pvp-abilities", false), new HashSet<>(yaml.getStringList("disabled-worlds")), result);
+        return new FusionSettings(yaml.getBoolean("allow-pvp-abilities", false), new HashSet<>(yaml.getStringList("disabled-worlds")), result, Discovery.read(yaml));
     }
     public static FusionSettings loadAndMigrate(File file, Collection<FusionDefinition> definitions) throws Exception {
         FusionSettings settings = load(file, definitions);
         YamlConfiguration old = new YamlConfiguration(); old.load(file);
-        if (old.getInt("config-version", 1) >= 2) return settings;
-        YamlConfiguration migrated = new YamlConfiguration();
+        int version = old.getInt("config-version", 1);
+        if (version == 2 && settings.tunings().keySet().stream().allMatch(id -> old.contains("fusions." + id))) return settings;
+        YamlConfiguration migrated = version == 2 ? old : new YamlConfiguration();
         migrated.set("config-version", 2); migrated.set("allow-pvp-abilities", settings.pvp()); migrated.set("disabled-worlds", new ArrayList<>(settings.disabledWorlds()));
+        settings.discovery().write(migrated);
         settings.tunings().forEach((id, t) -> {
             String p = "fusions." + id + ".";
             migrated.set(p + "enabled", t.enabled()); migrated.set(p + "extra-levels", t.extraLevels());
             migrated.set(p + "cooldown-seconds", t.cooldown()); migrated.set(p + "chance", t.chance()); migrated.set(p + "power", t.power());
         });
-        Path original = file.toPath(), backup = original.resolveSibling(file.getName() + ".v1-backup-" + UUID.randomUUID());
+        Path original = file.toPath(), backup = original.resolveSibling(file.getName() + ".v" + version + "-backup-" + UUID.randomUUID());
         Files.copy(original, backup, StandardCopyOption.COPY_ATTRIBUTES);
         Path temporary = Files.createTempFile(original.toAbsolutePath().getParent(), "fusion-config-", ".tmp");
         try {

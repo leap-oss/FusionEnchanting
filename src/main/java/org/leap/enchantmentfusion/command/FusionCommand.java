@@ -16,6 +16,7 @@ import org.bukkit.command.*;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.EnchantmentStorageMeta;
+import org.bukkit.inventory.meta.Repairable;
 
 import java.util.*;
 
@@ -38,7 +39,7 @@ public final class FusionCommand implements TabExecutor {
         }
         switch (action) {
             case "help" -> {
-                sender.sendMessage("§6FusionEnchanting §7— 36 fusion recipes; one fusion per item.");
+                sender.sendMessage("§6FusionEnchanting §7— " + service.definitions().size() + " fusion recipes; one fusion per item.");
                 sender.sendMessage(Component.text("[Open Fusion GUI Wiki]", NamedTextColor.AQUA).clickEvent(ClickEvent.runCommand("/fusion guide"))
                         .append(Component.text("  ", NamedTextColor.GRAY))
                         .append(Component.text("[Open Book Guide]", NamedTextColor.YELLOW).clickEvent(ClickEvent.runCommand("/fusion book"))));
@@ -50,6 +51,7 @@ public final class FusionCommand implements TabExecutor {
                 sender.sendMessage("§e/fusion extract §7— unbind fusion into a Book (needs 1 Book + 3 XP levels)");
                 sender.sendMessage("§e/fusion notify §7— toggle Action Bar cooldown & proc notifications");
                 sender.sendMessage("§e/fusion stats §7— view your fusion statistics and milestones");
+                sender.sendMessage("§e/fusion toggle §7— turn automatic fusion on or off for yourself");
                 if (sender.hasPermission("enchantmentfusion.admin")) sender.sendMessage("§eAdmin: /fusion give <player> <id> [level], /fusion reload");
             }
             case "guide", "gui", "wiki" -> {
@@ -74,6 +76,11 @@ public final class FusionCommand implements TabExecutor {
                 if (!(sender instanceof Player player)) { sender.sendMessage("Use this in game."); break; }
                 boolean enabled = progression.toggleNotify(player);
                 player.sendMessage("§6Fusion HUD Notifications: " + (enabled ? "§aENABLED" : "§cDISABLED"));
+            }
+            case "toggle" -> {
+                if (!(sender instanceof Player player)) { sender.sendMessage("Use this in game."); break; }
+                boolean enabled = progression.toggleAutoFusion(player);
+                player.sendMessage("§6Automatic fusion (anvil book merge, enchanting table): " + (enabled ? "§aENABLED" : "§cDISABLED"));
             }
             case "stats", "milestones" -> {
                 if (!(sender instanceof Player player)) { sender.sendMessage("Use this in game."); break; }
@@ -190,6 +197,9 @@ public final class FusionCommand implements TabExecutor {
         ItemStack extractedCarrier = new ItemStack(Material.ENCHANTED_BOOK);
         EnchantmentStorageMeta bookMeta = (EnchantmentStorageMeta) extractedCarrier.getItemMeta();
         state.sources().forEach((key, lvl) -> bookMeta.addStoredEnchant(FusionItems.enchantment(key), lvl, false));
+        // Carry the prior-work penalty so extraction cannot be used to reset it.
+        if (held.getItemMeta() instanceof Repairable gear && gear.hasRepairCost() && bookMeta instanceof Repairable book)
+            book.setRepairCost(gear.getRepairCost());
         extractedCarrier.setItemMeta(bookMeta);
         ItemStack fusionBook = items.fuse(extractedCarrier, state.definition(), state.instance());
 
@@ -214,7 +224,7 @@ public final class FusionCommand implements TabExecutor {
         if (args.length == 1) {
             options.add("help");
             if (sender.hasPermission("enchantmentfusion.recipes")) options.addAll(List.of("guide", "gui", "book", "recipes", "info", "inspect", "stats"));
-            if (sender.hasPermission("enchantmentfusion.use")) options.addAll(List.of("extract", "notify"));
+            if (sender.hasPermission("enchantmentfusion.use")) options.addAll(List.of("extract", "notify", "toggle"));
             if (sender.hasPermission("enchantmentfusion.reload")) options.add("reload");
             if (sender.hasPermission("enchantmentfusion.admin")) options.add("give");
         } else if (args.length == 2 && (args[0].equalsIgnoreCase("guide") || args[0].equalsIgnoreCase("gui") || args[0].equalsIgnoreCase("book")) && sender.hasPermission("enchantmentfusion.recipes")) {

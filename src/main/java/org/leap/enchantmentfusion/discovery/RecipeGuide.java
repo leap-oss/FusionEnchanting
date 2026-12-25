@@ -31,7 +31,8 @@ public final class RecipeGuide {
     public Optional<ItemStack> build(String query){
         String filter=query==null?"":query.toLowerCase(Locale.ROOT);
         var recipes=service.definitions().stream().filter(d->service.tuning(d.id()).enabled())
-                .filter(d->filter.isEmpty()||d.id().equals(filter)||d.ingredients().containsKey(filter)).toList();
+                .filter(d->filter.isEmpty()||d.id().equals(filter)||d.ingredients().containsKey(filter))
+                .sorted(Comparator.comparing(recipe -> group(recipe.equipment()))).toList();
         if(recipes.isEmpty())return Optional.empty();List<Component> pages=new ArrayList<>();
         if(recipes.size()==1&&recipes.getFirst().id().equals(filter)){
             FusionDefinition d=recipes.getFirst();
@@ -82,5 +83,5 @@ public final class RecipeGuide {
             if(line.title())text=text.decorate(TextDecoration.BOLD);if(line.click()!=null)text=text.clickEvent(line.click()).decorate(TextDecoration.UNDERLINED);page=page.append(text);
         }return page;
     }
-    private static String group(Equipment e){return switch(e){case SWORD->"Swords";case BOW,CROSSBOW->"Bows / Crossbows";case TOOL,PICKAXE->"Mining tools";case ARMOR->"Armor";case BOOTS->"Boots";case TRIDENT->"Tridents";case MACE->"Maces";case HELMET,FISHING_ROD->"Utility";};}
+    private static String group(Equipment e){return switch(e){case SWORD->"Swords";case BOW,CROSSBOW->"Bows / Crossbows";case TOOL,PICKAXE,AXE,HOE,SHOVEL->"Mining tools";case ARMOR->"Armor";case BOOTS->"Boots";case TRIDENT->"Tridents";case MACE->"Maces";case HELMET,FISHING_ROD,GUARD->"Utility";};}
 }

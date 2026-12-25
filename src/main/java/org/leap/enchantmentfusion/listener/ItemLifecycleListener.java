@@ -79,7 +79,11 @@ public final class ItemLifecycleListener implements Listener {
                     return;
                 }
                 if (event.getWhoClicked() instanceof Player player && event.getAction() != InventoryAction.NOTHING) {
-                    progression.recordSmithingUpgrade(player);
+                    ItemStack before = smithing.getItem(1).clone();
+                    var plugin = org.bukkit.plugin.java.JavaPlugin.getProvidingPlugin(ItemLifecycleListener.class);
+                    org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> {
+                        if (!before.equals(smithing.getItem(1))) progression.recordSmithingUpgrade(player);
+                    });
                 }
             }
         }

@@ -8,7 +8,7 @@ import org.bukkit.inventory.ItemStack;
 
 /** Protection hook for creating/applying a book. Item getters return defensive copies. */
 public final class FusionCreateEvent extends PlayerEvent implements Cancellable {
-    public enum Operation { CREATE_BOOK, APPLY_BOOK, MAINTAIN }
+    public enum Operation { CREATE_BOOK, APPLY_BOOK, MAINTAIN, TABLE }
     private static final HandlerList HANDLERS = new HandlerList();
     private final String fusionId;
     private final ItemStack source, right, result;

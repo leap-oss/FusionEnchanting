@@ -186,9 +186,8 @@ public final class RecipeGui implements Listener {
             Optional<Map<String, Integer>> sample = FusionLevels.example(d, tier);
             if (sample.isEmpty()) {
                 inv.setItem(rowBase + 4, icon(Material.BARRIER, "Tier " + FusionLevels.roman(tier) + " (Not Reachable)", NamedTextColor.RED, List.of(
-                        line("Source enchantments for this recipe", NamedTextColor.GRAY),
-                        line("only have 1 vanilla max level,", NamedTextColor.GRAY),
-                        line("so it jumps directly to Tier III.", NamedTextColor.GRAY)
+                        line("No source level combination", NamedTextColor.GRAY),
+                        line("produces this tier.", NamedTextColor.GRAY)
                 )));
                 continue;
             }
@@ -206,13 +205,12 @@ public final class RecipeGui implements Listener {
             inv.setItem(rowBase + 3, sourceBookIcon(secondKey, secondLvl, tier));
 
             FusionLevels.Profile profile = FusionLevels.profile(d, tuning, tier);
-            inv.setItem(rowBase + 4, icon(Material.EXPERIENCE_BOTTLE, "→ Tier " + FusionLevels.roman(tier) + " Profile", NamedTextColor.GOLD, List.of(
-                    line("Effect: " + FusionDescriptions.describe(d, profile), NamedTextColor.WHITE),
-                    line("Power Multiplier: ×" + FusionDescriptions.number(profile.power()), NamedTextColor.GREEN),
-                    line("Cooldown: " + FusionDescriptions.number(profile.cooldown()) + "s", NamedTextColor.AQUA),
-                    line("Proc Chance: " + FusionDescriptions.number(profile.chance() * 100) + "%", NamedTextColor.YELLOW),
-                    line("Limits: " + d.limitation(), NamedTextColor.DARK_GRAY)
-            )));
+            List<Component> profileLore = new ArrayList<>(wrapped("Effect: " + FusionDescriptions.describe(d, profile), NamedTextColor.WHITE));
+            profileLore.add(line("Power Multiplier: ×" + FusionDescriptions.number(profile.power()), NamedTextColor.GREEN));
+            profileLore.add(line("Cooldown: " + FusionDescriptions.number(profile.cooldown()) + "s", NamedTextColor.AQUA));
+            profileLore.add(line("Proc Chance: " + FusionDescriptions.number(profile.chance() * 100) + "%", NamedTextColor.YELLOW));
+            profileLore.addAll(wrapped("Limits: " + d.limitation(), NamedTextColor.DARK_GRAY));
+            inv.setItem(rowBase + 4, icon(Material.EXPERIENCE_BOTTLE, "→ Tier " + FusionLevels.roman(tier) + " Profile", NamedTextColor.GOLD, profileLore));
 
             ItemStack previewBook = items.fuse(FusionItems.book(d, tier), d, UUID.randomUUID());
             inv.setItem(rowBase + 5, previewBook);
@@ -284,7 +282,9 @@ public final class RecipeGui implements Listener {
         if (!(event.getWhoClicked() instanceof Player player)) return;
         if (event.getClickedInventory() != holder.inventory) return;
         Runnable action = holder.actions.get(event.getRawSlot());
-        if (action != null) action.run();
+        // Bukkit forbids opening or closing inventories from inside the click event.
+        if (action != null) Bukkit.getScheduler().runTask(
+                org.bukkit.plugin.java.JavaPlugin.getProvidingPlugin(RecipeGui.class), action);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
@@ -311,11 +311,11 @@ public final class RecipeGui implements Listener {
         return switch (cat) {
             case "cat:swords" -> eq == Equipment.SWORD;
             case "cat:ranged" -> eq == Equipment.BOW || eq == Equipment.CROSSBOW;
-            case "cat:mining" -> eq == Equipment.TOOL || eq == Equipment.PICKAXE;
+            case "cat:mining" -> switch (eq) { case TOOL, PICKAXE, AXE, HOE, SHOVEL -> true; default -> false; };
             case "cat:armor" -> eq == Equipment.ARMOR;
             case "cat:boots" -> eq == Equipment.BOOTS;
             case "cat:heavy" -> eq == Equipment.TRIDENT || eq == Equipment.MACE;
-            case "cat:utility" -> eq == Equipment.HELMET || eq == Equipment.FISHING_ROD;
+            case "cat:utility" -> eq == Equipment.HELMET || eq == Equipment.FISHING_ROD || eq == Equipment.GUARD;
             default -> true;
         };
     }
@@ -367,12 +367,12 @@ public final class RecipeGui implements Listener {
         for (int tier = 1; tier <= 3; tier++) {
             if (FusionLevels.example(d, tier).isPresent()) {
                 FusionLevels.Profile profile = FusionLevels.profile(d, tuning, tier);
-                lore.add(line("Tier " + FusionLevels.roman(tier) + ": " + FusionDescriptions.describe(d, profile),
+                lore.addAll(wrapped("Tier " + FusionLevels.roman(tier) + ": " + FusionDescriptions.describe(d, profile),
                         tier == 3 ? NamedTextColor.YELLOW : NamedTextColor.GRAY));
             }
         }
         lore.add(Component.empty());
-        lore.add(line("Limits: " + d.limitation(), NamedTextColor.DARK_GRAY));
+        lore.addAll(wrapped("Limits: " + d.limitation(), NamedTextColor.DARK_GRAY));
         lore.add(line("▸ Click for Tier I / II / III recipes", NamedTextColor.GREEN));
 
         ItemStack stack = icon(mat, "✦ " + d.name() + " I–III", NamedTextColor.GOLD, lore);
@@ -411,6 +411,10 @@ public final class RecipeGui implements Listener {
         meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES, ItemFlag.HIDE_ENCHANTS, ItemFlag.HIDE_STORED_ENCHANTS, ItemFlag.HIDE_ADDITIONAL_TOOLTIP);
         item.setItemMeta(meta);
         return item;
+    }
+
+    private static List<Component> wrapped(String text, NamedTextColor color) {
+        return RecipeText.wrap(text, 45).stream().map(part -> line(part, color)).toList();
     }
 
     private static Component line(String text, NamedTextColor color) {

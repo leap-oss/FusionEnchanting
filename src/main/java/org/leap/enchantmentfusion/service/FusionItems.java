@@ -102,6 +102,15 @@ public final class FusionItems {
         if(output.getType()==Material.ENCHANTED_BOOK)lore.add(line("Applies to: "+definition.equipment().label(),NamedTextColor.DARK_GRAY));
         wrap(FusionDescriptions.describe(definition,FusionLevels.profile(definition,tunings.apply(definition.id()),level)),50)
                 .forEach(text -> lore.add(line(text, NamedTextColor.GRAY)));
+        // The native enchant lines are hidden, so list everything that is not part of the fusion.
+        Map<Enchantment, Integer> all = meta instanceof EnchantmentStorageMeta book && output.getType() == Material.ENCHANTED_BOOK
+                ? book.getStoredEnchants() : output.getEnchantments();
+        all.entrySet().stream()
+                .filter(e -> !e.getKey().getKey().getNamespace().equals("minecraft")
+                        || !definition.ingredients().containsKey(e.getKey().getKey().getKey()))
+                .sorted(Comparator.comparing(e -> e.getKey().getKey().toString()))
+                .forEach(e -> lore.add(e.getKey().displayName(e.getValue())
+                        .decoration(TextDecoration.ITALIC, false).insertion(LORE_MARKER)));
         meta.lore(lore);
         output.setItemMeta(meta);
         return output;
@@ -147,6 +156,8 @@ public final class FusionItems {
             case ARMOR -> Material.DIAMOND_CHESTPLATE;
             case BOOTS -> Material.DIAMOND_BOOTS;
             case HELMET -> Material.DIAMOND_HELMET;
+            case AXE, HOE, SHOVEL -> Material.valueOf("DIAMOND_" + category.name());
+            case GUARD -> Material.SHIELD;
             default -> Material.valueOf(category.name());
         };
     }

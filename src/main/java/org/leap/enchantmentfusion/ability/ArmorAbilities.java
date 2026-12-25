@@ -1,6 +1,7 @@
 package org.leap.enchantmentfusion.ability;
 
 import org.leap.enchantmentfusion.service.FusionItems;
+import org.bukkit.attribute.Attribute;
 import org.bukkit.entity.*;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -23,7 +24,7 @@ public final class ArmorAbilities implements Listener {
     public ArmorAbilities(Plugin plugin, AbilitySupport support) {
         this.plugin = plugin; this.support = support;
     }
-    public Set<String> registered() { return Set.of("retribution", "molten_guard", "reactive_armor", "deflection", "fortified", "bloodforged"); }
+    public Set<String> registered() { return Set.of("retribution", "molten_guard", "reactive_armor", "deflection", "fortified", "bloodforged", "soulbound_steps"); }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void damaged(EntityDamageEvent event) {
@@ -47,10 +48,22 @@ public final class ArmorAbilities implements Listener {
                 effect = () -> support.potion(wearer, PotionEffectType.RESISTANCE, 3, 0, profile);
             if (id.equals("deflection") && event.getCause() == EntityDamageEvent.DamageCause.PROJECTILE)
                 effect = () -> support.potion(wearer, PotionEffectType.SPEED, 3, 0, profile);
+            if (id.equals("soulbound_steps") && leavesLow(wearer, event.getFinalDamage()))
+                effect = () -> support.potion(wearer, PotionEffectType.SPEED, 4, 1, profile);
             if (effect == null || !support.proc(wearer, state, attacker instanceof LivingEntity living ? living : wearer)) continue;
             Runnable confirmed = effect;
             plugin.getServer().getScheduler().runTask(plugin, () -> { if (support.eligible(wearer) && support.tuning(id).enabled()) confirmed.run(); });
         }
+    }
+
+    /** At MONITOR the damage is not yet subtracted; a lethal hit does not count. */
+    private static boolean leavesLow(Player wearer, double damage) {
+        var maximum = wearer.getAttribute(Attribute.GENERIC_MAX_HEALTH);
+        return maximum != null && lowHealth(wearer.getHealth(), damage, maximum.getValue());
+    }
+    static boolean lowHealth(double health, double damage, double maximum) {
+        double left = health - damage;
+        return left > 0 && left <= maximum * .3 + 1e-6;
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
