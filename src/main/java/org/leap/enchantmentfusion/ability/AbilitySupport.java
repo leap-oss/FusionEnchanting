@@ -89,7 +89,7 @@ public final class AbilitySupport {
     private void notifyProc(Player player,FusionItems.State state,double cd){
         if(!progression.notifyEnabled(player)||player.getOpenInventory().getTopInventory() instanceof AnvilInventory)return;
         String suffix=cd>0?" ("+FusionDescriptions.number(cd)+"s cooldown)":"";
-        player.sendActionBar(Component.text("✦ "+state.definition().name()+" "+FusionLevels.roman(state.level())+" activated!"+suffix,NamedTextColor.GOLD));
+        player.sendActionBar(Component.text(state.definition().name()+" "+FusionLevels.roman(state.level())+" activated!"+suffix,NamedTextColor.GOLD));
     }
     private void notifyCooldown(Player player,FusionItems.State state){
         if(!progression.notifyEnabled(player)||player.getOpenInventory().getTopInventory() instanceof AnvilInventory)return;

@@ -375,7 +375,7 @@ public final class RecipeGui implements Listener {
         lore.addAll(wrapped("Limits: " + d.limitation(), NamedTextColor.DARK_GRAY));
         lore.add(line("▸ Click for Tier I / II / III recipes", NamedTextColor.GREEN));
 
-        ItemStack stack = icon(mat, "✦ " + d.name() + " I–III", NamedTextColor.GOLD, lore);
+        ItemStack stack = icon(mat, d.name() + " I–III", NamedTextColor.GOLD, lore);
         ItemMeta meta = stack.getItemMeta();
         meta.setEnchantmentGlintOverride(true);
         stack.setItemMeta(meta);

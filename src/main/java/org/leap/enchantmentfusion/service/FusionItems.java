@@ -98,10 +98,7 @@ public final class FusionItems {
         int level=FusionLevels.level(definition,enchantments(input));
         // Invalid native carriers remain unreadable and are rejected by the anvil validator.
         level=Math.max(1,level);
-        lore.add(line(definition.name()+" "+FusionLevels.roman(level),NamedTextColor.GOLD));
-        if(output.getType()==Material.ENCHANTED_BOOK)lore.add(line("Applies to: "+definition.equipment().label(),NamedTextColor.DARK_GRAY));
-        wrap(FusionDescriptions.describe(definition,FusionLevels.profile(definition,tunings.apply(definition.id()),level)),50)
-                .forEach(text -> lore.add(line(text, NamedTextColor.GRAY)));
+        lore.add(line(definition.name() + " " + FusionLevels.roman(level), NamedTextColor.GOLD));
         // The native enchant lines are hidden, so list everything that is not part of the fusion.
         Map<Enchantment, Integer> all = meta instanceof EnchantmentStorageMeta book && output.getType() == Material.ENCHANTED_BOOK
                 ? book.getStoredEnchants() : output.getEnchantments();
@@ -111,6 +108,14 @@ public final class FusionItems {
                 .sorted(Comparator.comparing(e -> e.getKey().getKey().toString()))
                 .forEach(e -> lore.add(e.getKey().displayName(e.getValue())
                         .decoration(TextDecoration.ITALIC, false).insertion(LORE_MARKER)));
+        if (output.getType() == Material.ENCHANTED_BOOK) {
+            lore.add(line("Applies to: " + definition.equipment().label(), NamedTextColor.DARK_GRAY));
+        }
+        lore.add(line("", NamedTextColor.GRAY));
+        lore.add(line("✦ Fusion Ability", NamedTextColor.LIGHT_PURPLE));
+        var profile = FusionLevels.profile(definition, tunings.apply(definition.id()), level);
+        wrap(FusionDescriptions.describe(definition, profile), 30)
+                .forEach(text -> lore.add(line(" " + text, NamedTextColor.GREEN)));
         meta.lore(lore);
         output.setItemMeta(meta);
         return output;
